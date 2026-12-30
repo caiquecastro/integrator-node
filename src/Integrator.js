@@ -1,4 +1,5 @@
 const AdapterFactory = require('./AdapterFactory');
+const createProcessor = require('./createProcessor');
 
 function validateConfig(config = {}) {
   if (!config.source || !config.destination) {
@@ -17,20 +18,19 @@ function validateConfig(config = {}) {
 class Integrator {
   constructor(config) {
     this.config = validateConfig(config);
+    this.processRows = createProcessor(this.config.process);
 
     this.source = AdapterFactory(this.config.source);
     this.destination = AdapterFactory(this.config.destination);
   }
 
   async run() {
-    const result = await this.source.fetch();
-
-    const output = await this.destination.write(result);
-
-    await this.source.close();
-    await this.destination.close();
-
-    return output;
+    try {
+      const rows = await this.source.fetch();
+      return await this.destination.write(this.processRows(rows));
+    } finally {
+      await Promise.all([this.source.close(), this.destination.close()]);
+    }
   }
 }
 
